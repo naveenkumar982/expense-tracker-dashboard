@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExpenseTracker — Analytics Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --green: #4ade80;
+            --red: #f87171;
+            --font: 'Inter', sans-serif
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 2rem
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto
+        }
+
+        h1 {
+            margin-bottom: 2rem;
+            font-size: 1.8rem
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 2rem
+        }
+
+        .card {
+            background: var(--card);
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1)
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-bottom: 2rem
+        }
+
+        .stat {
+            text-align: center;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px
+        }
+
+        .stat h3 {
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase
+        }
+
+        .stat p {
+            font-size: 1.5rem;
+            font-weight: 700
+        }
+
+        .income {
+            color: var(--green)
+        }
+
+        .expense {
+            color: var(--red)
+        }
+
+        form {
+            display: grid;
+            gap: 1rem
+        }
+
+        input,
+        select {
+            padding: 0.8rem;
+            background: var(--bg);
+            border: 1px solid #334155;
+            color: var(--text);
+            border-radius: 6px;
+            width: 100%
+        }
+
+        button {
+            padding: 0.8rem;
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s
+        }
+
+        button:hover {
+            opacity: 0.9
+        }
+
+        .list {
+            list-style: none;
+            margin-top: 1rem;
+            max-height: 400px;
+            overflow-y: auto
+        }
+
+        .item {
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem;
+            border-bottom: 1px solid #334155;
+            align-items: center
+        }
+
+        .item:last-child {
+            border: none
+        }
+
+        .item span {
+            font-weight: 500
+        }
+
+        .item small {
+            color: var(--muted);
+            display: block;
+            font-size: 0.8rem
+        }
+
+        .delete-btn {
+            background: none;
+            color: var(--red);
+            padding: 0.2rem;
+            font-size: 1.2rem
+        }
+
+        @media(max-width:768px) {
+            .grid {
+                grid-template-columns: 1fr
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>💰 Expense Tracker</h1>
+        <div class="summary">
+            <div class="stat">
+                <h3>Balance</h3>
+                <p id="balance">$0.00</p>
+            </div>
+            <div class="stat">
+                <h3>Income</h3>
+                <p id="income" class="income">$0.00</p>
+            </div>
+            <div class="stat">
+                <h3>Expense</h3>
+                <p id="expense" class="expense">$0.00</p>
+            </div>
+        </div>
+        <div class="grid">
+            <div class="card">
+                <canvas id="chart"></canvas>
+                <ul class="list" id="list"></ul>
+            </div>
+            <div class="card">
+                <h2 style="margin-bottom:1rem;font-size:1.2rem">New Transaction</h2>
+                <form id="form">
+                    <input type="text" id="text" placeholder="Description" required>
+                    <input type="number" id="amount" placeholder="Amount (-expense, +income)" required>
+                    <select id="category">
+                        <option value="Food">Food</option>
+                        <option value="Transport">Transport</option>
+                        <option value="Utilities">Utilities</option>
+                        <option value="Entertainment">Entertainment</option>
+                        <option value="Income">Income</option>
+                    </select>
+                    <button type="submit">Add Transaction</button>
+                    <button type="button" onclick="loadSampleData()" style="background:#334155;color:var(--muted)">Load
+                        Sample Data</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+        let transactions = JSON.parse(localStorage.getItem('expenses')) || [];
+        const balance = document.getElementById('balance');
+        const income = document.getElementById('income');
+        const expense = document.getElementById('expense');
+        const list = document.getElementById('list');
+        const form = document.getElementById('form');
+        let chart;
+
+        function update() {
+            const amounts = transactions.map(t => t.amount);
+            const total = amounts.reduce((acc, i) => acc + i, 0).toFixed(2);
+            const inc = amounts.filter(i => i > 0).reduce((acc, i) => acc + i, 0).toFixed(2);
+            const exp = (amounts.filter(i => i < 0).reduce((acc, i) => acc + i, 0) * -1).toFixed(2);
+
+            balance.innerText = `$${total}`;
+            income.innerText = `$${inc}`;
+            expense.innerText = `$${exp}`;
+
+            list.innerHTML = transactions.map(t => `
+                <li class="item" style="border-right: 4px solid ${t.amount < 0 ? '#f87171' : '#4ade80'}">
+                    <div>
+                        <span>${t.text}</span>
+                        <small>${t.category}</small>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:1rem">
+                        <span>${t.amount < 0 ? '-' : '+'}$${Math.abs(t.amount)}</span>
+                        <button class="delete-btn" onclick="remove(${t.id})">×</button>
+                    </div>
+                </li>
+            `).join('');
+
+            updateChart();
+            localStorage.setItem('expenses', JSON.stringify(transactions));
+        }
+
+        function remove(id) {
+            transactions = transactions.filter(t => t.id !== id);
+            update();
+        }
+
+        function add(e) {
+            e.preventDefault();
+            const text = document.getElementById('text').value;
+            const amount = +document.getElementById('amount').value;
+            const category = document.getElementById('category').value;
+            transactions.push({ id: Date.now(), text, amount, category });
+            update();
+            form.reset();
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('chart').getContext('2d');
+            const categories = {};
+            transactions.forEach(t => {
+                if (t.amount < 0) {
+                    categories[t.category] = (categories[t.category] || 0) + Math.abs(t.amount);
+                }
+            });
+
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(categories),
+                    datasets: [{
+                        data: Object.values(categories),
+                        backgroundColor: ['#f87171', '#fb923c', '#fbbf24', '#a3e635', '#38bdf8'],
+                        borderWidth: 0
+                    }]
+                },
+                options: { plugins: { legend: { position: 'right', labels: { color: '#94a3b8' } } } }
+            });
+        }
+
+        function loadSampleData() {
+            transactions = [
+                { id: 1, text: 'Salary', amount: 2500, category: 'Income' },
+                { id: 2, text: 'Rent', amount: -800, category: 'Utilities' },
+                { id: 3, text: 'Groceries', amount: -150, category: 'Food' },
+                { id: 4, text: 'Netflix', amount: -15, category: 'Entertainment' },
+                { id: 5, text: 'Uber', amount: -35, category: 'Transport' },
+            ];
+            update();
+        }
+
+        form.addEventListener('submit', add);
+        if (transactions.length === 0) loadSampleData(); else update();
+    </script>
+</body>
+
+</html>
